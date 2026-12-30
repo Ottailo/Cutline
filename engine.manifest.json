@@ -1,0 +1,47 @@
+{
+  "name": "Cutline",
+  "package": "ottailo-cutline",
+  "version": "1.0.0",
+  "description": "Video, motion, and audio verification gate CLI: storyboard/hook linter, ffmpeg LUFS/decode film-gate, BPM beat-grid aligner, and single-clock determinism checker.",
+  "personal_use": true,
+  "runtime": "python",
+  "entry": "cutline.py",
+  "testCmd": "python -m unittest discover -s tests -p \"test_*.py\"",
+  "pinnedSources": [
+    {
+      "name": "remotion-dev-skills",
+      "repo": "Repos/remotion-dev-skills",
+      "url": "https://github.com/remotion-dev/skills.git",
+      "sha": "2d81424",
+      "license": "MIT"
+    },
+    {
+      "name": "bang-motion",
+      "repo": "Repos/bang-motion",
+      "url": "https://github.com/bangtutorial/bang-motion",
+      "sha": "2383b22",
+      "license": "MIT"
+    },
+    {
+      "name": "vox-explainer-skill",
+      "repo": "Repos/vox-explainer-skill",
+      "url": "https://github.com/CK42BB/vox-explainer-skill.git",
+      "sha": "7003225",
+      "license": "MIT"
+    },
+    {
+      "name": "gsap-skills",
+      "repo": "Repos/gsap-skills",
+      "url": "https://github.com/greensock/gsap-skills.git",
+      "sha": "aed9cfd",
+      "license": "MIT"
+    },
+    {
+      "name": "wavesurfer.js",
+      "repo": "Repos/wavesurfer.js",
+      "url": "https://github.com/katspaugh/wavesurfer.js.git",
+      "sha": "9dc34e7",
+      "license": "BSD-3-Clause"
+    }
+  ]
+}

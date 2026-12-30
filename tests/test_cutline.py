@@ -1,0 +1,165 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+CUTLINE = Path(__file__).resolve().parent.parent / "cutline.py"
+
+
+def run_cutline(*args: str) -> tuple[int, dict]:
+    proc = subprocess.run(
+        [sys.executable, str(CUTLINE), *args],
+        capture_output=True,
+        text=True,
+    )
+    return proc.returncode, json.loads(proc.stdout)
+
+
+class TestCutline(unittest.TestCase):
+    def test_lint_storyboard_clean_vs_sloppy(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clean_path = Path(td) / "clean.json"
+            clean_path.write_text(json.dumps({
+                "shots": [
+                    {"duration_s": 2.5, "on_screen_text": "Cut the latency", "narration": "Most queues stall at peak load, but one lock-free ring fixes it.", "camera": "wide"},
+                    {"duration_s": 4.0, "on_screen_text": "Ring buffer", "narration": "Instead of blocking writers, each slot advances atomically.", "camera": "ecu"},
+                ]
+            }), encoding="utf-8")
+            rc, data = run_cutline("lint-storyboard", str(clean_path))
+            self.assertEqual(rc, 0)
+            self.assertTrue(data["ok"])
+
+            sloppy_path = Path(td) / "sloppy.json"
+            sloppy_path.write_text(json.dumps({
+                "shots": [
+                    {"duration_s": 9.0, "on_screen_text": "This is way too many words on screen at once", "narration": "Hey guys today I want to elevate your seamless workflow — unlock more."}
+                ]
+            }), encoding="utf-8")
+            rc2, data2 = run_cutline("lint-storyboard", str(sloppy_path))
+            self.assertEqual(rc2, 1)
+            self.assertFalse(data2["ok"])
+            self.assertGreaterEqual(len(data2["violations"]), 3)
+
+    def test_beat_grid_and_drift(self) -> None:
+        rc, data = run_cutline("beat-grid", "--bpm", "120", "--duration", "4.0", "--cues", "0.0,1.0,2.5")
+        self.assertEqual(rc, 0)
+        self.assertEqual(data["beat_s"], 0.5)
+        self.assertEqual(data["bar_s"], 2.0)
+        self.assertTrue(data["ok"])
+
+        rc_bad, data_bad = run_cutline("beat-grid", "--bpm", "120", "--duration", "4.0", "--cues", "0.22")
+        self.assertEqual(rc_bad, 1)
+        self.assertFalse(data_bad["ok"])
+
+    def test_clock_check_determinism(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bad_js = Path(td) / "bad.js"
+            bad_js.write_text("function frame(t) { return Math.random() + Date.now(); }\n", encoding="utf-8")
+            rc, data = run_cutline("clock-check", str(bad_js))
+            self.assertEqual(rc, 1)
+            self.assertEqual(len(data["violations"]), 2)
+
+            good_js = Path(td) / "good.js"
+            good_js.write_text("export function frame(t) { return Math.sin(t * 2.0); }\n", encoding="utf-8")
+            rc2, data2 = run_cutline("clock-check", str(good_js))
+            self.assertEqual(rc2, 0)
+            self.assertTrue(data2["ok"])
+
+    def test_film_gate_on_synthetic_mp4(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            mp4 = Path(td) / "sample.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=#184e3d:s=640x360:d=1.5",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5",
+                    "-af", "loudnorm=I=-14:TP=-1.5:LRA=7", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", str(mp4),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            rc, data = run_cutline("film-gate", str(mp4), "--target-lufs", "-14.0")
+            self.assertEqual(rc, 0, msg=f"film-gate failed: {data}")
+            self.assertTrue(data["ok"])
+            self.assertTrue(data["decode_ok"])
+            self.assertIsNotNone(data["lufs"])
+
+    def test_beat_sync_asymmetry_and_rehook_cadence(self) -> None:
+        rc, data = run_cutline(
+            "beat-sync",
+            "--bpm", "120",
+            "--duration", "48.0",
+            "--cues", "0.0,2.0,22.0,44.0",
+            "--entries", "0.9,1.1",
+            "--exits", "0.4,0.45",
+            "--rehooks", "22.0,44.0",
+        )
+        self.assertEqual(rc, 0, msg=f"beat-sync failed: {data}")
+        self.assertTrue(data["ok"])
+
+        rc_bad, data_bad = run_cutline(
+            "beat-sync",
+            "--bpm", "120",
+            "--duration", "60.0",
+            "--cues", "0.21",
+            "--entries", "0.4",
+            "--exits", "0.8",
+            "--rehooks", "10.0",
+        )
+        self.assertEqual(rc_bad, 1)
+        self.assertFalse(data_bad["ok"])
+        self.assertGreaterEqual(len(data_bad["violations"]), 4)
+
+    def test_script_gate_hook_continuity_and_text_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clean_path = Path(td) / "clean_script.json"
+            clean_path.write_text(json.dumps({
+                "beats": [
+                    {
+                        "duration_s": 3.0,
+                        "visual": "Ledger page zooming into a single 400ms latency spike",
+                        "on_screen_text": "Cut tail latency",
+                        "narration": "A 400ms spike in Stripe checkout queues cost twelve percent of carts.",
+                    },
+                    {
+                        "duration_s": 5.0,
+                        "visual": "Ring buffer diagram advancing atomically",
+                        "on_screen_text": "Lock free ring",
+                        "narration": "Replacing the mutex with a ring buffer dropped that 400ms Stripe spike to 12ms.",
+                    },
+                ]
+            }), encoding="utf-8")
+            rc, data = run_cutline("script-gate", str(clean_path))
+            self.assertEqual(rc, 0, msg=f"script-gate failed: {data}")
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["text_dominant_pct"], 0.0)
+
+            bad_path = Path(td) / "bad_script.json"
+            bad_path.write_text(json.dumps({
+                "beats": [
+                    {
+                        "duration_s": 4.0,
+                        "visual": "",
+                        "on_screen_text": "This hook has way too many words!",
+                        "narration": "Hey guys today I want to talk about queues.",
+                        "text_dominant": True,
+                    },
+                    {
+                        "duration_s": 4.0,
+                        "visual": "Generic office shot",
+                        "on_screen_text": "Another slide",
+                        "narration": "Everything works smoothly now.",
+                    },
+                ]
+            }), encoding="utf-8")
+            rc2, data2 = run_cutline("script-gate", str(bad_path))
+            self.assertEqual(rc2, 1)
+            self.assertFalse(data2["ok"])
+            self.assertGreaterEqual(len(data2["violations"]), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
