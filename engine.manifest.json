@@ -42,6 +42,12 @@
       "url": "https://github.com/katspaugh/wavesurfer.js.git",
       "sha": "9dc34e7",
       "license": "BSD-3-Clause"
+    },
+    {
+      "name": "OpenCut",
+      "repo": "Repos/OpenCut",
+      "sha": "377adc220d6aacf38366ba64dbe34a67c7cc9210",
+      "license": "MIT"
     }
   ]
 }

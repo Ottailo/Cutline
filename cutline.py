@@ -222,6 +222,7 @@ def cmd_film_gate(args: argparse.Namespace) -> int:
         )
         lufs_m = re.findall(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", ebur.stderr)
         peak_m = re.findall(r"Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", ebur.stderr)
+        lra_m = re.findall(r"LRA:\s*(-?\d+(?:\.\d+)?)\s*LU", ebur.stderr)
         if lufs_m:
             lufs = float(lufs_m[-1])
             target = float(args.target_lufs)
@@ -236,6 +237,29 @@ def cmd_film_gate(args: argparse.Namespace) -> int:
     elif not args.allow_no_audio:
         warnings.append("No audio stream present (use --allow-no-audio for silent plates).")
 
+    black_intervals: List[Dict[str, float]] = []
+    silence_intervals: List[Dict[str, float]] = []
+    if getattr(args, "qc", False) and decode_ok:
+        bd = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4_path), "-vf", "blackdetect=d=0.5:pix_th=0.10", "-f", "null", "-"],
+            capture_output=True, text=True,
+        )
+        for m in re.finditer(r"black_start:([\d.]+)\s+black_end:([\d.]+)\s+black_duration:([\d.]+)", bd.stderr):
+            black_intervals.append({"start": float(m.group(1)), "end": float(m.group(2)), "duration": float(m.group(3))})
+        if black_intervals:
+            warnings.append(f"Detected {len(black_intervals)} black-frame interval(s) >= 0.5s.")
+        if astream:
+            sd = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-nostats", "-i", str(mp4_path), "-af", "silencedetect=n=-50dB:d=1.0", "-f", "null", "-"],
+                capture_output=True, text=True,
+            )
+            starts = [float(x) for x in re.findall(r"silence_start:\s*([\d.]+)", sd.stderr)]
+            ends = [float(x) for x in re.findall(r"silence_end:\s*([\d.]+)", sd.stderr)]
+            for s, e in zip(starts, ends):
+                silence_intervals.append({"start": s, "end": e, "duration": round(e - s, 3)})
+            if silence_intervals:
+                warnings.append(f"Detected {len(silence_intervals)} audio silence dropout(s) >= 1.0s.")
+
     result = {
         "ok": len(violations) == 0,
         "video": str(mp4_path),
@@ -247,6 +271,9 @@ def cmd_film_gate(args: argparse.Namespace) -> int:
         "has_audio": astream is not None,
         "lufs": lufs,
         "true_peak_dbfs": true_peak,
+        "lra_lu": float(lra_m[-1]) if (astream and lra_m) else None,
+        "black_intervals": black_intervals,
+        "silence_intervals": silence_intervals,
         "violations": violations,
         "warnings": warnings,
     }
@@ -583,6 +610,106 @@ def cmd_script_gate(args: argparse.Namespace) -> int:
     return 0 if result["ok"] else 1
 
 
+_TICKS_PER_SECOND = 120_000
+_TICKS_PER_FRAME = {
+    "23.976": 5005,
+    "24": 5000,
+    "25": 4800,
+    "29.97": 4004,
+    "30": 4000,
+    "60": 2000,
+}
+
+
+def cmd_timeline_check(args: argparse.Namespace) -> int:
+    """Validate multi-track timeline intervals using 120,000 ticks/sec integer MediaTime (OpenCut pattern)."""
+    in_path = Path(args.input)
+    if not in_path.exists():
+        print(json.dumps({"ok": False, "error": f"File not found: {in_path}"}))
+        return 1
+    data = json.loads(in_path.read_text(encoding="utf-8"))
+    fps_key = str(data.get("fps") or args.fps or "30")
+    tpf = _TICKS_PER_FRAME.get(fps_key, round(_TICKS_PER_SECOND / float(fps_key)))
+    tracks = data.get("tracks") or {}
+    violations: List[str] = []
+    warnings: List[str] = []
+
+    for track_name, clips in tracks.items():
+        if not isinstance(clips, list):
+            continue
+        parsed: List[tuple[int, int, str]] = []
+        for idx, clip in enumerate(clips):
+            cid = str(clip.get("id") or f"{track_name}[{idx}]")
+            s_ticks = round(float(clip.get("start_s", 0.0)) * _TICKS_PER_SECOND)
+            e_ticks = round(float(clip.get("end_s", 0.0)) * _TICKS_PER_SECOND)
+            if e_ticks <= s_ticks:
+                violations.append(f"Track '{track_name}' clip '{cid}' has non-positive duration ({s_ticks}..{e_ticks} ticks).")
+            if s_ticks % tpf != 0 or e_ticks % tpf != 0:
+                warnings.append(f"Track '{track_name}' clip '{cid}' is not aligned to {fps_key}fps frame grid ({tpf} ticks/frame).")
+            parsed.append((s_ticks, e_ticks, cid))
+        parsed.sort(key=lambda x: x[0])
+        for (s1, e1, id1), (s2, e2, id2) in zip(parsed, parsed[1:]):
+            if s2 < e1:
+                violations.append(f"Track '{track_name}' overlap between '{id1}' and '{id2}' ({e1 - s2} ticks).")
+            elif track_name == "main" and s2 > e1:
+                violations.append(f"Main track unintended gap between '{id1}' and '{id2}' ({s2 - e1} ticks).")
+
+    res = {"ok": len(violations) == 0, "fps": fps_key, "ticks_per_frame": tpf, "violations": violations, "warnings": warnings}
+    print(json.dumps(res, indent=2))
+    return 0 if res["ok"] else 1
+
+
+def _parse_srt_ts(ts: str) -> float:
+    ts = ts.strip().replace(",", ".")
+    parts = ts.split(":")
+    if len(parts) == 3:
+        return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+    if len(parts) == 2:
+        return int(parts[0]) * 60 + float(parts[1])
+    return 0.0
+
+
+def cmd_subtitle_lint(args: argparse.Namespace) -> int:
+    """Lint .srt/.vtt subtitles for overlapping cues, inverted timestamps, empty text, and line length."""
+    in_path = Path(args.input)
+    if not in_path.exists():
+        print(json.dumps({"ok": False, "error": f"File not found: {in_path}"}))
+        return 1
+    raw = in_path.read_text(encoding="utf-8", errors="replace").strip()
+    blocks = re.split(r"\r?\n\r?\n+", raw)
+    cues: List[tuple[float, float, int]] = []
+    violations: List[str] = []
+    warnings: List[str] = []
+    ts_re = re.compile(r"(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})")
+
+    for b_idx, block in enumerate(blocks, 1):
+        lines = [l.rstrip() for l in block.splitlines() if l.strip()]
+        if not lines or lines[0].upper().startswith("WEBVTT"):
+            continue
+        ts_idx = next((i for i, l in enumerate(lines) if ts_re.search(l)), -1)
+        if ts_idx < 0:
+            continue
+        m = ts_re.search(lines[ts_idx])
+        start_s, end_s = _parse_srt_ts(m.group(1)), _parse_srt_ts(m.group(2))
+        text_lines = lines[ts_idx + 1:]
+        if end_s <= start_s:
+            violations.append(f"Cue #{b_idx}: end {end_s}s <= start {start_s}s.")
+        if not text_lines:
+            violations.append(f"Cue #{b_idx}: empty subtitle text.")
+        for tl in text_lines:
+            if len(tl) > int(args.max_chars):
+                warnings.append(f"Cue #{b_idx}: line length {len(tl)} > {args.max_chars} chars.")
+        cues.append((start_s, end_s, b_idx))
+
+    for (s1, e1, id1), (s2, e2, id2) in zip(cues, cues[1:]):
+        if s2 < e1:
+            violations.append(f"Subtitle overlap: cue #{id1} (ends {e1}s) overlaps cue #{id2} (starts {s2}s).")
+
+    res = {"ok": len(violations) == 0, "cue_count": len(cues), "violations": violations, "warnings": warnings}
+    print(json.dumps(res, indent=2))
+    return 0 if res["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cutline", description="Ottailo Cutline Video/Motion Verification Gate")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -597,6 +724,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fg.add_argument("--target-lufs", type=float, default=-14.0)
     p_fg.add_argument("--max-dbtp", type=float, default=-1.0)
     p_fg.add_argument("--allow-no-audio", action="store_true")
+    p_fg.add_argument("--qc", action="store_true", help="Also run ffmpeg blackdetect and silencedetect")
     p_fg.set_defaults(func=cmd_film_gate)
 
     p_bg = sub.add_parser("beat-grid", help="Compute BPM beat/bar grid and check cut alignment")
@@ -627,6 +755,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_sg.add_argument("input", help="Path to script/storyboard .json")
     p_sg.add_argument("--max-text-pct", type=float, default=30.0)
     p_sg.set_defaults(func=cmd_script_gate)
+
+    p_tl = sub.add_parser("timeline-check", help="Validate multi-track timeline JSON for overlaps, main-track gaps, and frame-grid ticks")
+    p_tl.add_argument("input", help="Path to timeline .json")
+    p_tl.add_argument("--fps", default="30")
+    p_tl.set_defaults(func=cmd_timeline_check)
+
+    p_sub = sub.add_parser("subtitle-lint", help="Lint .srt/.vtt subtitles for overlaps, inverted times, and line length")
+    p_sub.add_argument("input", help="Path to .srt or .vtt file")
+    p_sub.add_argument("--max-chars", type=int, default=42)
+    p_sub.set_defaults(func=cmd_subtitle_lint)
 
     return parser
 

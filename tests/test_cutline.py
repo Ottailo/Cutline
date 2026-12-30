@@ -160,6 +160,37 @@ class TestCutline(unittest.TestCase):
             self.assertFalse(data2["ok"])
             self.assertGreaterEqual(len(data2["violations"]), 4)
 
+    def test_timeline_check_and_subtitle_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tl = Path(td) / "timeline.json"
+            tl.write_text(json.dumps({
+                "fps": "30",
+                "tracks": {
+                    "main": [
+                        {"id": "c1", "start_s": 0.0, "end_s": 2.0},
+                        {"id": "c2", "start_s": 2.5, "end_s": 4.0},
+                    ],
+                    "audio": [
+                        {"id": "a1", "start_s": 0.0, "end_s": 2.0},
+                        {"id": "a2", "start_s": 1.5, "end_s": 3.0},
+                    ],
+                },
+            }), encoding="utf-8")
+            rc_tl, data_tl = run_cutline("timeline-check", str(tl))
+            self.assertEqual(rc_tl, 1)
+            self.assertTrue(any("Main track unintended gap" in v for v in data_tl["violations"]))
+            self.assertTrue(any("overlap" in v for v in data_tl["violations"]))
+
+            srt = Path(td) / "subs.srt"
+            srt.write_text(
+                "1\n00:00:01,000 --> 00:00:03,000\nFirst line\n\n"
+                "2\n00:00:02,500 --> 00:00:04,000\nOverlapping line\n",
+                encoding="utf-8",
+            )
+            rc_sub, data_sub = run_cutline("subtitle-lint", str(srt))
+            self.assertEqual(rc_sub, 1)
+            self.assertTrue(any("Subtitle overlap" in v for v in data_sub["violations"]))
+
 
 if __name__ == "__main__":
     unittest.main()
