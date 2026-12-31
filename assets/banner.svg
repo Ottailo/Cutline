@@ -1,21 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" role="img" aria-label="Cutline Studio Banner">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#07090f"/>
-      <stop offset="100%" stop-color="#0f172a"/>
-    </linearGradient>
-    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f43f5e"/>
-      <stop offset="100%" stop-color="#fb7185"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="260" rx="16" fill="url(#bg)"/>
-  <path d="M0 65 H1200 M0 130 H1200 M0 195 H1200 M300 0 V260 M600 0 V260 M900 0 V260" stroke="#1e293b" stroke-width="1" opacity="0.5"/>
-  <rect x="48" y="48" width="164" height="164" rx="20" fill="#0b1120" stroke="url(#acc)" stroke-width="2.5"/>
-  <path d="M75 75 L185 120 L75 165 Z" fill="none" stroke="url(#acc)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="248" y="54" width="148" height="28" rx="6" fill="#f43f5e" fill-opacity="0.16" stroke="#f43f5e" stroke-width="1"/>
-  <text x="322" y="73" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" letter-spacing="1.5">BUILD STUDIO</text>
-  <text x="248" y="138" fill="#f8fafc" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="58" font-weight="800" letter-spacing="-1.5">Cutline</text>
-  <text x="248" y="182" fill="#94a3b8" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="500">Motion, video &amp; audio studio + deterministic film gates</text>
-  <text x="248" y="216" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14">github.com/Ottailo/Cutline  |  v2.0.0  |  MIT</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Cutline">
+  <title>Cutline</title>
+  <rect width="1200" height="300" fill="#141413"/>
+  <text x="64" y="88" fill="#F5F3EE" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="48" font-weight="600" letter-spacing="-1">Cutline</text>
+  <text x="1136" y="84" text-anchor="end" fill="#A8A29E" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="19" font-weight="400">Motion, video, and audio pipelines with clock and LUFS gates.</text>
+  <line x1="64" y1="126" x2="1136" y2="126" stroke="#292826" stroke-width="1"/>
+  <text x="64" y="150" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">00:00</text>
+  <text x="330" y="150" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">00:03</text>
+  <text x="610" y="150" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">00:07</text>
+  <text x="890" y="150" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">00:11</text>
+  <rect x="64" y="166" width="254" height="38" rx="4" fill="#22211F" stroke="#3A3834"/>
+  <text x="80" y="190" fill="#E7E5E4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">S1  visual hook</text>
+  <rect x="326" y="166" width="276" height="38" rx="4" fill="#22211F" stroke="#3A3834"/>
+  <text x="342" y="190" fill="#E7E5E4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">S2  core workflow</text>
+  <rect x="610" y="166" width="272" height="38" rx="4" fill="#22211F" stroke="#3A3834"/>
+  <text x="626" y="190" fill="#E7E5E4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">S3  clock-check</text>
+  <rect x="890" y="166" width="246" height="38" rx="4" fill="#22211F" stroke="#3A3834"/>
+  <text x="906" y="190" fill="#E7E5E4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">S4  -14 LUFS</text>
+  <rect x="64" y="214" width="1072" height="34" rx="4" fill="#1B1A18" stroke="#292826"/>
+  <path d="M84 231 H210 L220 220 L230 242 L240 224 L250 236 L260 231 H520 L530 221 L540 241 L550 231 H830 L840 223 L850 239 L860 231 H1116" fill="none" stroke="#78716C" stroke-width="1.5"/>
+  <line x1="468" y1="138" x2="468" y2="254" stroke="#E11D48" stroke-width="2"/>
 </svg>
