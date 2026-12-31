@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Cutline — Tone.js BPM Score Starter</title>
+  <script src="https://cdn.jsdelivr.net/npm/tone@15.0.4/build/Tone.js"></script>
+</head>
+<body style="background:#090b10;color:#e2e8f0;font-family:system-ui,sans-serif;padding:48px;">
+  <h1>Cutline BPM Score (120 BPM)</h1>
+  <button id="play" style="margin-top:16px;padding:12px 24px;font-size:16px;cursor:pointer;">Play 4-Bar Loop</button>
+  <script>
+    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+    const notes = ["C4", "E4", "G4", "B4"];
+    document.getElementById("play").addEventListener("click", async () => {
+      await Tone.start();
+      Tone.getTransport().bpm.value = 120;
+      const seq = new Tone.Sequence((time, note) => {
+        synth.triggerAttackRelease(note, "8n", time);
+      }, notes, "4n").start(0);
+      Tone.getTransport().start();
+      setTimeout(() => { seq.dispose(); Tone.getTransport().stop(); }, 4000);
+    });
+  </script>
+</body>
+</html>

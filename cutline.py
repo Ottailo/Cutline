@@ -59,8 +59,45 @@ def _load_storyboard(path: Path) -> Dict[str, Any]:
                     "on_screen_text": cols[2] if len(cols) > 2 else "",
                     "narration": cols[3] if len(cols) > 3 else "",
                     "camera": cols[4] if len(cols) > 4 else "",
+                    "sfx": cols[5] if len(cols) > 5 else "",
                 })
     return {"raw_text": raw, "shots": shots}
+
+
+def _check_sfx_cues(beats: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Check the 4 audio-first SFX cue categories on each beat/shot:
+    transition, emphasis, text_effect, overlay_pop.
+    """
+    missing: List[str] = []
+    triggered_beats = 0
+    covered_beats = 0
+    for idx, beat in enumerate(beats):
+        triggers: List[str] = []
+        if beat.get("transition") or beat.get("transition_type"):
+            triggers.append("transition")
+        if beat.get("emphasis") or beat.get("important"):
+            triggers.append("emphasis")
+        if str(beat.get("on_screen_text") or beat.get("text") or beat.get("headline") or beat.get("text_effect") or "").strip():
+            triggers.append("text_effect")
+        if beat.get("overlay") or beat.get("overlays") or beat.get("sticker") or beat.get("popup"):
+            triggers.append("overlay_pop")
+        if not triggers:
+            continue
+        triggered_beats += 1
+        sfx_val = beat.get("sfx") or beat.get("sfx_cues") or beat.get("sound_effect") or beat.get("sound_effects")
+        has_sfx = bool(sfx_val) if not isinstance(sfx_val, str) else bool(sfx_val.strip())
+        if has_sfx:
+            covered_beats += 1
+        else:
+            missing.append(
+                f"Shot/Beat {idx + 1}: missing SFX cue for {', '.join(triggers)} (audio-first rule)."
+            )
+    return {
+        "triggered_beats": triggered_beats,
+        "covered_beats": covered_beats,
+        "missing_beats": triggered_beats - covered_beats,
+        "messages": missing,
+    }
 
 
 def cmd_lint_storyboard(args: argparse.Namespace) -> int:
@@ -150,12 +187,23 @@ def cmd_lint_storyboard(args: argparse.Namespace) -> int:
     if not shots and not full_text:
         violations.append("Storyboard contains no shots/beats and no script text.")
 
+    sfx_report = _check_sfx_cues(shots)
+    if getattr(args, "require_sfx", False):
+        violations.extend(sfx_report["messages"])
+    else:
+        warnings.extend(sfx_report["messages"])
+
     score = max(0, 100 - len(violations) * 18 - len(warnings) * 5)
     result = {
         "ok": len(violations) == 0,
         "score": score,
         "shot_count": len(shots),
         "total_duration_s": round(total_duration, 3),
+        "sfx_coverage": {
+            "triggered_beats": sfx_report["triggered_beats"],
+            "covered_beats": sfx_report["covered_beats"],
+            "missing_beats": sfx_report["missing_beats"],
+        },
         "violations": violations,
         "warnings": warnings,
     }
@@ -592,11 +640,22 @@ def cmd_script_gate(args: argparse.Namespace) -> int:
     if text_pct > float(args.max_text_pct):
         violations.append(f"Text-dominant runtime is {text_pct}% (max {args.max_text_pct}%).")
 
+    sfx_report = _check_sfx_cues(beats)
+    if getattr(args, "require_sfx", False):
+        violations.extend(sfx_report["messages"])
+    else:
+        warnings.extend(sfx_report["messages"])
+
     result = {
         "ok": len(violations) == 0,
         "beat_count": len(beats),
         "total_duration_s": round(total_duration, 3),
         "text_dominant_pct": text_pct,
+        "sfx_coverage": {
+            "triggered_beats": sfx_report["triggered_beats"],
+            "covered_beats": sfx_report["covered_beats"],
+            "missing_beats": sfx_report["missing_beats"],
+        },
         "hook": {
             "has_visual": bool(hook_visual),
             "text_words": len(hook_text.split()) if hook_text else 0,
@@ -710,6 +769,70 @@ def cmd_subtitle_lint(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _to_pct(val: Any, total: float) -> Optional[float]:
+    if val is None:
+        return None
+    try:
+        return (float(val) / total) * 100.0
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def cmd_safe_zone(args: argparse.Namespace) -> int:
+    """Validate 9:16 Reel/Shorts overlay bounding boxes & eye-line against IG UI safe zones."""
+    path = Path(args.input)
+    if not path.exists():
+        print(json.dumps({"ok": False, "error": f"File not found: {path}"}))
+        return 1
+    data = json.loads(path.read_text(encoding="utf-8"))
+    width = float(data.get("width") or args.width)
+    height = float(data.get("height") or args.height)
+
+    elements = data.get("overlays") or data.get("elements") or data.get("beats") or data.get("shots") or []
+    violations: List[str] = []
+    warnings: List[str] = []
+    checked = 0
+
+    eye_line = data.get("eye_line_pct")
+    if eye_line is not None:
+        try:
+            el = float(eye_line)
+            if el < 25.0 or el > 42.0:
+                violations.append(f"eye_line_pct={el:.1f}% outside upper-third target [25.0%, 42.0%].")
+        except (TypeError, ValueError):
+            violations.append(f"Invalid eye_line_pct: {eye_line!r}")
+
+    for idx, item in enumerate(elements, start=1):
+        if not isinstance(item, dict):
+            continue
+        x_pct = item.get("x_pct") if item.get("x_pct") is not None else _to_pct(item.get("x"), width)
+        y_pct = item.get("y_pct") if item.get("y_pct") is not None else _to_pct(item.get("y"), height)
+        w_pct = item.get("w_pct") if item.get("w_pct") is not None else _to_pct(item.get("w"), width)
+        h_pct = item.get("h_pct") if item.get("h_pct") is not None else _to_pct(item.get("h"), height)
+        if y_pct is None and h_pct is None and x_pct is None and w_pct is None:
+            continue
+        checked += 1
+        label = item.get("id") or item.get("name") or f"Element #{idx}"
+        x0 = float(x_pct or 0.0)
+        y0 = float(y_pct or 0.0)
+        x1 = x0 + float(w_pct or 0.0)
+        y1 = y0 + float(h_pct or 0.0)
+
+        if y0 < 12.0:
+            violations.append(f"{label}: top y={y0:.1f}% intrudes into top 12% status/header zone.")
+        if y1 > 78.0:
+            violations.append(f"{label}: bottom y={y1:.1f}% intrudes into bottom 22% caption/CTA zone.")
+        if x1 > 86.0 and y1 > 45.0:
+            violations.append(f"{label}: right x={x1:.1f}% (y={y1:.1f}%) intrudes into right 14% IG button column.")
+
+    if checked == 0 and eye_line is None:
+        warnings.append("No positioned overlays (x_pct/y_pct or x/y) or eye_line_pct found to check.")
+
+    res = {"ok": len(violations) == 0, "checked_elements": checked, "violations": violations, "warnings": warnings}
+    print(json.dumps(res, indent=2))
+    return 0 if res["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cutline", description="Ottailo Cutline Video/Motion Verification Gate")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -717,6 +840,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sb = sub.add_parser("lint-storyboard", help="Lint storyboard JSON or Markdown for hook, pacing, and slop")
     p_sb.add_argument("input", help="Path to storyboard .json or .md")
     p_sb.add_argument("--script", help="Optional companion script .txt")
+    p_sb.add_argument("--require-sfx", action="store_true", help="Fail if transition, emphasis, text_effect, or overlay beats lack SFX cues")
     p_sb.set_defaults(func=cmd_lint_storyboard)
 
     p_fg = sub.add_parser("film-gate", help="Verify MP4 decode integrity, streams, and EBU R128 LUFS")
@@ -751,9 +875,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_bs.add_argument("--tolerance-ms", type=float, default=60.0)
     p_bs.set_defaults(func=cmd_beat_sync)
 
-    p_sg = sub.add_parser("script-gate", help="Validate 3-part hook alignment, concrete-example continuity, and <=30% text-dominant runtime")
+    p_sg = sub.add_parser("script-gate", help="Validate 3-part hook alignment, concrete-example continuity, and <=30%% text-dominant runtime")
     p_sg.add_argument("input", help="Path to script/storyboard .json")
     p_sg.add_argument("--max-text-pct", type=float, default=30.0)
+    p_sg.add_argument("--require-sfx", action="store_true", help="Fail if transition, emphasis, text_effect, or overlay beats lack SFX cues")
     p_sg.set_defaults(func=cmd_script_gate)
 
     p_tl = sub.add_parser("timeline-check", help="Validate multi-track timeline JSON for overlaps, main-track gaps, and frame-grid ticks")
@@ -765,6 +890,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_sub.add_argument("input", help="Path to .srt or .vtt file")
     p_sub.add_argument("--max-chars", type=int, default=42)
     p_sub.set_defaults(func=cmd_subtitle_lint)
+
+    p_sz = sub.add_parser("safe-zone", help="Validate 9:16 Reel overlay bounding boxes & eye-line against IG UI safe zones")
+    p_sz.add_argument("input", help="Path to layout/storyboard .json")
+    p_sz.add_argument("--width", type=float, default=1080.0)
+    p_sz.add_argument("--height", type=float, default=1920.0)
+    p_sz.set_defaults(func=cmd_safe_zone)
 
     return parser
 

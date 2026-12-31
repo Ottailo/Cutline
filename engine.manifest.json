@@ -1,8 +1,10 @@
 {
   "name": "Cutline",
   "package": "ottailo-cutline",
-  "version": "1.0.0",
-  "description": "Video, motion, and audio verification gate CLI: storyboard/hook linter, ffmpeg LUFS/decode film-gate, BPM beat-grid aligner, and single-clock determinism checker.",
+  "version": "2.0.0",
+  "studioTier": "build",
+  "maxSourceFiles": 45,
+  "description": "Motion, video, and audio production studio with HyperFrames/Remotion/Manim/GSAP/FFmpeg pipelines and deterministic storyboard, script-gate, LUFS film-gate, BPM beat-grid, and single-clock verification.",
   "personal_use": true,
   "runtime": "python",
   "entry": "cutline.py",
@@ -47,6 +49,13 @@
       "name": "OpenCut",
       "repo": "Repos/OpenCut",
       "sha": "377adc220d6aacf38366ba64dbe34a67c7cc9210",
+      "license": "MIT"
+    },
+    {
+      "name": "gmidave-ai-motion-studio",
+      "repo": "Repos/gmidave-ai-motion-studio",
+      "url": "https://github.com/gmidave/ai-motion-studio.git",
+      "sha": "713d7abe76ff566b5427765aaaa4c214c10ee9be",
       "license": "MIT"
     }
   ]

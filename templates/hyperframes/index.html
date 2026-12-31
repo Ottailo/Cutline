@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cutline Studio — HyperFrames Starter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1920px; height: 1080px; overflow: hidden;
+      background: radial-gradient(circle at 30% 25%, #162038 0%, #090b10 68%, #050608 100%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    }
+    .stage {
+      position: relative; width: 100%; height: 100%;
+      display: flex; flex-direction: column; justify-content: center; padding: 120px;
+    }
+    .badge {
+      display: inline-flex; align-items: center; width: fit-content;
+      padding: 10px 20px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc; font-size: 22px; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; margin-bottom: 32px;
+      opacity: 0; transform: translateY(18px);
+      animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
+    }
+    h1 {
+      font-size: 108px; font-weight: 800; line-height: 1.03; letter-spacing: -0.04em;
+      max-width: 1420px;
+      opacity: 0; transform: translateY(28px);
+      animation: rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+    }
+    h1 span { color: #38bdf8; }
+    p {
+      margin-top: 28px; font-size: 32px; color: #94a3b8; max-width: 960px; line-height: 1.4;
+      opacity: 0; transform: translateY(20px);
+      animation: rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards;
+    }
+    @keyframes rise { to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <div class="stage" data-composition-id="cutline-intro" data-duration="5" data-fps="60">
+    <div class="badge">Cutline Motion Studio</div>
+    <h1>Deterministic <span>Motion</span> Built To Ship.</h1>
+    <p>HTML, React, Manim, Tone.js, and FFmpeg — gated by storyboard, clock, and EBU R128 verification.</p>
+  </div>
+</body>
+</html>

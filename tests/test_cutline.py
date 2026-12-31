@@ -191,6 +191,82 @@ class TestCutline(unittest.TestCase):
             self.assertEqual(rc_sub, 1)
             self.assertTrue(any("Subtitle overlap" in v for v in data_sub["violations"]))
 
+    def test_sfx_cue_rules_in_storyboard_and_script_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            missing_sfx = Path(td) / "missing_sfx.json"
+            missing_sfx.write_text(json.dumps({
+                "beats": [
+                    {
+                        "duration_s": 2.5,
+                        "visual": "CRT monitor reveal of 400ms latency spike",
+                        "on_screen_text": "Cut tail latency",
+                        "narration": "A 400ms spike in Stripe queues cost twelve percent of carts.",
+                        "transition": "crt_cut",
+                        "emphasis": True,
+                        "overlay": "pacman_sticker",
+                    },
+                    {
+                        "duration_s": 4.0,
+                        "visual": "Cutting mat diagram of ring buffer",
+                        "on_screen_text": "Lock free ring",
+                        "narration": "Replacing the mutex with a ring buffer dropped that 400ms Stripe spike to 12ms.",
+                        "sfx": ["whoosh", "tick"],
+                    },
+                ]
+            }), encoding="utf-8")
+
+            rc_warn, data_warn = run_cutline("script-gate", str(missing_sfx))
+            self.assertEqual(rc_warn, 0)
+            self.assertEqual(data_warn["sfx_coverage"]["triggered_beats"], 2)
+            self.assertEqual(data_warn["sfx_coverage"]["missing_beats"], 1)
+            self.assertTrue(any("transition, emphasis, text_effect, overlay_pop" in w for w in data_warn["warnings"]))
+
+            rc_strict, data_strict = run_cutline("script-gate", str(missing_sfx), "--require-sfx")
+            self.assertEqual(rc_strict, 1)
+            self.assertFalse(data_strict["ok"])
+            self.assertTrue(any("missing SFX cue" in v for v in data_strict["violations"]))
+
+            rc_sb, data_sb = run_cutline("lint-storyboard", str(missing_sfx), "--require-sfx")
+            self.assertEqual(rc_sb, 1)
+            self.assertEqual(data_sb["sfx_coverage"]["covered_beats"], 1)
+
+    def test_safe_zone_valid_and_violations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "good_layout.json"
+            good.write_text(json.dumps({
+                "eye_line_pct": 33.0,
+                "overlays": [
+                    {"id": "hook_card", "x_pct": 8, "y_pct": 14, "w_pct": 74, "h_pct": 12},
+                    {"id": "caption", "x_pct": 8, "y_pct": 64, "w_pct": 74, "h_pct": 10},
+                ],
+            }), encoding="utf-8")
+            rc_ok, data_ok = run_cutline("safe-zone", str(good))
+            self.assertEqual(rc_ok, 0)
+            self.assertTrue(data_ok["ok"])
+            self.assertEqual(data_ok["checked_elements"], 2)
+
+            bad = Path(tmp) / "bad_layout.json"
+            bad.write_text(json.dumps({
+                "eye_line_pct": 18.0,
+                "overlays": [
+                    {"id": "top_clash", "x_pct": 10, "y_pct": 5, "w_pct": 60, "h_pct": 10},
+                    {"id": "bottom_clash", "x_pct": 10, "y_pct": 72, "w_pct": 70, "h_pct": 12},
+                    {"id": "right_clash", "x_pct": 60, "y_pct": 50, "w_pct": 32, "h_pct": 15},
+                ],
+            }), encoding="utf-8")
+            rc_bad, data_bad = run_cutline("safe-zone", str(bad))
+            self.assertEqual(rc_bad, 1)
+            self.assertFalse(data_bad["ok"])
+            self.assertEqual(len(data_bad["violations"]), 4)
+
+    def test_studio_installer_check_json(self) -> None:
+        install_py = Path(__file__).resolve().parents[1] / "setup" / "install.py"
+        proc = subprocess.run([sys.executable, str(install_py), "--check", "--json"], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["studio"], "Cutline")
+        self.assertIn("core", payload["profiles"])
+
 
 if __name__ == "__main__":
     unittest.main()
