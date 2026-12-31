@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Cutline Motion Studio Banner" width="100%" />
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/version-2.0.0-f43f5e?style=flat-square" alt="Version 2.0.0" />
   <img src="https://img.shields.io/badge/tier-build--studio-fb7185?style=flat-square" alt="Build Studio" />
   <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License" />
