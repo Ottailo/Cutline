@@ -1,10 +1,34 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="Cutline Motion Studio Banner" width="100%" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-2.0.0-f43f5e?style=flat-square" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/tier-build--studio-fb7185?style=flat-square" alt="Build Studio" />
+  <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License" />
+</p>
+
 # Cutline
 
-Motion graphics, video editing, captioning, and audio mastering studio — wired with deterministic verification gates (`cutline.py`).
+**Stop shipping AI-generated videos that clip, drift off-beat, or blow out speakers.**
 
-## Quickstart (Start With Core 3)
+Instead of vendoring gigabytes of conflicting Python and Node video repos, **Cutline** gives your coding agent (Antigravity, Claude Code, Codex, Cursor) one clean control plane: curated engines (`HyperFrames`, `Remotion`, `ManimCE`, `GSAP`, `Tone.js`, `FFmpeg`, `whisper.cpp`), runnable starters, cross-platform pipelines, and deterministic gates that catch bad pacing, `Math.random()` render bugs, and broken LUFS mixes before you ever upload.
+
+```mermaid
+flowchart LR
+  S[Storyboard + Script] -->|lint-storyboard / script-gate| B[Build in templates/]
+  B -->|clock-check| R[Render raw.mp4]
+  R -->|master_video.py --gate| M[60fps -14 LUFS final.mp4]
+  M -->|contact_sheet.py| QA[Visual QA]
+```
+
+## Quickstart (Start With the Core 3)
+
+You do not need all tools at once. Start with **HyperFrames + Remotion + FFmpeg** on CPU:
 
 ```bash
+git clone https://github.com/Ottailo/Cutline.git
+cd Cutline
 python setup/install.py --check
 python setup/install.py core
 ```
@@ -13,35 +37,24 @@ python setup/install.py core
 
 | Profile | What it configures / installs | Hardware |
 | --- | --- | --- |
-| `core` | HyperFrames skills, Remotion check, FFmpeg/FFprobe check | CPU |
+| `core` | HyperFrames skills, Remotion CLI readiness, FFmpeg/FFprobe check | CPU |
 | `motion` | ManimCE, MoviePy, Motion Canvas quickstart | CPU |
 | `editing` | `yt-dlp` + `whisper.cpp`, OpenCut & LosslessCut notes | CPU |
 | `audio` | Maintained Demucs (`adefossez/demucs`), Tone.js & license notes | CPU / GPU optional |
 | `ai-video` | `rembg` + CUDA-gated ComfyUI & Wan2.2 notes | CPU / NVIDIA GPU |
-| `all` | Runs `core`, `motion`, `editing`, `audio`, `ai-video` | CPU + GPU |
 
-## Architecture
+## Deterministic Gates (`cutline.py`)
 
-```text
-Cutline/
-├── AGENTS.md / CLAUDE.md       # Agent task routing & delivery gates
-├── docs/TOOLS.md               # Curated OSS video/motion/audio stack
-├── THIRD_PARTY_NOTICES.md      # License & commercial-use boundaries
-├── skills/                     # 4 modular agent skills
-├── setup/install.py            # Cross-platform checker & profile installer
-├── templates/                  # HyperFrames, Browser Cinema, Manim, Tone.js, Storyboard
-├── pipelines/                  # master_video.py, auto_captions.py, contact_sheet.py
-└── cutline.py                  # Deterministic verification CLI
-```
-
-## Deterministic Gates
-
-* `lint-storyboard`: Validates shot durations, beat pacing, and scene-to-audio alignment.
-* `script-gate`: Checks 3-part hook alignment, concrete example continuity, and text-dominant runtime limits.
-* `beat-sync` / `beat-grid`: Verifies cuts land on BPM bar grids and long videos include periodic re-hooks.
+* `lint-storyboard`: Checks shot durations, beat pacing, and audio-first SFX cues.
+* `script-gate`: Verifies 3-part hook alignment (visual + text + spoken) and concrete example continuity.
+* `beat-sync` / `beat-grid`: Aligns cuts to BPM bars and catches missing re-hooks on longer edits.
 * `clock-check`: Scans render code for `Math.random()`, `Date.now()`, and `setInterval`.
-* `film-gate`: Runs `ffmpeg` decode integrity, `ebur128` loudness/LRA checks, and `--qc` (`blackdetect` + `silencedetect`).
+* `film-gate`: Runs `ffmpeg` decode integrity, EBU R128 `-14 LUFS` loudness checks, and `--qc` black/silence detection.
 * `timeline-check` / `subtitle-lint`: Validates `120,000` ticks/sec `MediaTime` timelines and `.srt`/`.vtt` cues.
+
+## Works Anywhere
+
+Clone Cutline into `~/Downloads/Cutline`, a project subfolder, or `studios/Cutline` — all paths, templates, and pipelines resolve relative to the repo root.
 
 ## Tests
 
